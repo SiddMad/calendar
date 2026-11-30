@@ -193,8 +193,8 @@ function renderCal(){
   const y=view.getFullYear(), m=view.getMonth();
   $('monthLabel').textContent=view.toLocaleDateString([], {month:'long',year:'numeric'});
   const g=$('grid'); g.innerHTML='';
-  ['M','T','W','T','F','S','S'].forEach(d=>g.insertAdjacentHTML('beforeend',`<div class="dow">${d}</div>`));
-  const first=new Date(y,m,1), start=new Date(first); start.setDate(1-((first.getDay()+6)%7));
+  ['S','M','T','W','T','F','S'].forEach(d=>g.insertAdjacentHTML('beforeend',`<div class="dow">${d}</div>`));
+  const first=new Date(y,m,1), start=new Date(first); start.setDate(1-first.getDay());
   const evByDay={}; live(db.events).sort((a,b)=>(a.start||'').localeCompare(b.start||'')).forEach(e=>(evByDay[e.date]??=[]).push(e));
   const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const hrsByDay={}; {const today=ymd(new Date()); const byD={};
