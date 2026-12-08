@@ -74,6 +74,12 @@ input,textarea{font:inherit;padding:10px;border:1px solid var(--line);border-rad
 .row{display:flex;gap:8px}.row>*{flex:1}
 .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 .hidden{display:none}
+.abs{font-size:10px;font-weight:600;color:var(--red);text-align:center;margin-top:auto}
+.offd{font-size:10px;color:var(--muted);text-align:center;margin-top:auto}
+.log-head .absent{color:var(--red)}.log-head .off{color:var(--muted);font-weight:400}
+.note-row{font-size:13px;padding:6px 4px;border-radius:8px;cursor:pointer;color:var(--text);white-space:pre-wrap}
+.note-row.ph{color:var(--muted);font-style:italic}
+.note-row:active{background:var(--line)}
 .fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;font-size:28px;background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:4}
 </style>
 </head>
@@ -157,6 +163,17 @@ input,textarea{font:inherit;padding:10px;border:1px solid var(--line);border-rad
   </form>
 </dialog>
 
+<dialog id="dnDlg">
+  <form id="dnForm" method="dialog">
+    <h3 id="dnTitle" style="margin:0"></h3>
+    <label>Reason / note<textarea id="dnText" rows="3" placeholder="Sick leave, holiday, WFH…"></textarea></label>
+    <div class="actions">
+      <button type="button" id="dnCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="setDlg">
   <form id="setForm" method="dialog">
     <h3 style="margin:0">Sync settings</h3>
@@ -176,7 +193,7 @@ input,textarea{font:inherit;padding:10px;border:1px solid var(--line);border-rad
 const KEY='cal-data-v1', SKEY='cal-sync-v1', FILE='data.json';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-let db=load(KEY,{events:[],attendance:[]});
+let db=load(KEY,{events:[],attendance:[],daynotes:[]}); db.daynotes??=[];
 let cfg=load(SKEY,{owner:'',repo:'',token:''});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const persist=()=>{save(KEY,db);scheduleSync()};
@@ -190,6 +207,21 @@ const fmtDur=ms=>{const m=Math.round(ms/60000);return `${Math.floor(m/60)}h ${pa
 let view=new Date(); view.setDate(1);
 let sel=ymd(new Date());
 
+// ---------- absent / off days ----------
+const dnOf=k=>db.daynotes.find(n=>n.id==='dn-'+k&&!n.deleted);
+function missedDays(){ // days from first punch to yesterday with no punches
+  const p=live(db.attendance); if(!p.length) return {};
+  const has=new Set(p.map(x=>ymd(new Date(x.ts)))), out={};
+  const d=new Date(Math.min(...p.map(x=>x.ts))); d.setHours(0,0,0,0);
+  const today=ymd(new Date());
+  for(;ymd(d)<today;d.setDate(d.getDate()+1)){const k=ymd(d); if(!has.has(k)) out[k]=d.getDay()===0?'off':'absent'}
+  return out;
+}
+let dnDay=null;
+function openNote(k){dnDay=k;
+  $('dnTitle').textContent=new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});
+  $('dnText').value=dnOf(k)?.text||''; $('dnDlg').showModal(); $('dnText').focus();}
+
 // ---------- calendar ----------
 const $=id=>document.getElementById(id);
 function renderCal(){
@@ -200,6 +232,7 @@ function renderCal(){
   const first=new Date(y,m,1), start=new Date(first); start.setDate(1-first.getDay());
   const evByDay={}; live(db.events).sort((a,b)=>(a.start||'').localeCompare(b.start||'')).forEach(e=>(evByDay[e.date]??=[]).push(e));
   const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const missed=missedDays();
   const hrsByDay={}; {const today=ymd(new Date()); const byD={};
     live(db.attendance).sort((a,b)=>a.ts-b.ts).forEach(x=>(byD[ymd(new Date(x.ts))]??=[]).push(x));
     for(const k in byD){let t=0,o=null;byD[k].forEach(x=>{if(x.type==='enter')o=x.ts;else if(o){t+=x.ts-o;o=null}});
@@ -210,7 +243,7 @@ function renderCal(){
     const b=document.createElement('button');
     b.className='day'+(d.getMonth()!==m?' other':'')+(k===today?' today':'')+(k===sel?' sel':'');
     const evs=evByDay[k]||[];
-    b.innerHTML=`<span class="num">${d.getDate()}</span>`+evs.slice(0,2).map(e=>`<span class="chip">${esc(e.title)}</span>`).join('')+(evs.length>2?`<span class="more">+${evs.length-2} more</span>`:'')+(hrsByDay[k]?`<span class="hrs">${hrsByDay[k]}</span>`:'');
+    b.innerHTML=`<span class="num">${d.getDate()}</span>`+evs.slice(0,2).map(e=>`<span class="chip">${esc(e.title)}</span>`).join('')+(evs.length>2?`<span class="more">+${evs.length-2} more</span>`:'')+(hrsByDay[k]?`<span class="hrs">${hrsByDay[k]}</span>`:missed[k]==='absent'?'<span class="abs">Absent</span>':missed[k]==='off'?'<span class="offd">Off</span>':'');
     b.onclick=()=>{sel=k; if(d.getMonth()!==m){view=new Date(d.getFullYear(),d.getMonth(),1)} renderCal()};
     g.appendChild(b);
   }
@@ -267,12 +300,23 @@ function renderAtt(){
    else t.textContent=`${fmtDur(TARGET-worked)} short of ${fmtDur(TARGET)} today`;}
   const byDay={}; p.forEach(x=>(byDay[ymd(new Date(x.ts))]??=[]).push(x));
   const log=$('log'); log.innerHTML='';
-  const days=Object.keys(byDay).sort().reverse();
+  const missed=missedDays();
+  const days=[...new Set([...Object.keys(byDay),...Object.keys(missed)])].sort().reverse();
   if(!days.length){log.innerHTML='<div class="empty">Your daily log will show here.</div>';return}
   let curMonth='';
   days.forEach(k=>{
     const mk=k.slice(0,7);
     if(mk!==curMonth){curMonth=mk;const h=document.createElement('div');h.className='log-month';h.textContent=new Date(k+'T00:00').toLocaleDateString([], {month:'long',year:'numeric'});log.appendChild(h)}
+    const dateLbl=new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});
+    const note=dnOf(k);
+    if(!byDay[k]){
+      const div=document.createElement('div'); div.className='log-day'; const off=missed[k]==='off';
+      div.innerHTML=`<div class="log-head"><span>${dateLbl}</span><span class="${off?'off':'absent'}">${off?'Off':'Absent'}</span></div>`;
+      if(!off||note){const r=document.createElement('div'); r.className='note-row'+(note?'':' ph');
+        r.textContent=note?'📝 '+note.text:'✎ Tap to add reason'; r.onclick=()=>openNote(k); div.appendChild(r)}
+      else{div.querySelector('.log-head').onclick=()=>openNote(k)}
+      log.appendChild(div); return;
+    }
     const items=byDay[k]; let total=0, open=null;
     items.forEach(x=>{if(x.type==='enter')open=x.ts; else if(open){total+=x.ts-open;open=null}});
     if(open&&k===ymd(new Date())) total+=Date.now()-open;
@@ -282,6 +326,7 @@ function renderAtt(){
     items.forEach(x=>{const r=document.createElement('div');r.className='log-row';
       r.innerHTML=`<span>${x.type==='enter'?'🟢 Enter':'🔴 Exit'}</span><span>${fmtTime(x.ts)}<span class="pen">✎</span></span>`;
       r.onclick=()=>openPunch(x); div.appendChild(r)});
+    if(note){const r=document.createElement('div');r.className='note-row';r.textContent='📝 '+note.text;r.onclick=()=>openNote(k);div.appendChild(r)}
     log.appendChild(div);
   });
 }
@@ -301,6 +346,10 @@ $('pForm').onsubmit=()=>{
 $('pDel').onclick=()=>{if(pEdit&&confirm('Delete this entry?')){pEdit.deleted=true;pEdit.updatedAt=Date.now();persist();$('pDlg').close();renderAtt();renderCal()}};
 $('pCancel').onclick=()=>$('pDlg').close();
 $('addPunch').onclick=()=>openPunch();
+$('dnForm').onsubmit=()=>{const text=$('dnText').value.trim(); let n=db.daynotes.find(x=>x.id==='dn-'+dnDay);
+  if(n) Object.assign(n,{text,deleted:!text,updatedAt:Date.now()}); else if(text) db.daynotes.push({id:'dn-'+dnDay,date:dnDay,text,updatedAt:Date.now()});
+  persist(); renderAtt();};
+$('dnCancel').onclick=()=>$('dnDlg').close();
 $('enterBtn').onclick=()=>punch('enter');
 $('exitBtn').onclick=()=>punch('exit');
 
@@ -329,11 +378,11 @@ async function sync(){
   const h={Authorization:`Bearer ${cfg.token}`,Accept:'application/vnd.github+json'};
   try{
     for(let attempt=0;attempt<3;attempt++){
-      let sha, remote={events:[],attendance:[]};
+      let sha, remote={events:[],attendance:[],daynotes:[]};
       const r=await fetch(url+'?t='+Date.now(),{headers:h,cache:'no-store'});
       if(r.ok){const j=await r.json();sha=j.sha;remote=JSON.parse(b64d(j.content))}
       else if(r.status!==404) throw new Error('GET '+r.status);
-      db={events:merge(db.events,remote.events||[]),attendance:merge(db.attendance,remote.attendance||[])};
+      db={events:merge(db.events,remote.events||[]),attendance:merge(db.attendance,remote.attendance||[]),daynotes:merge(db.daynotes||[],remote.daynotes||[])};
       save(KEY,db);
       const p=await fetch(url,{method:'PUT',headers:h,body:JSON.stringify({message:'sync '+new Date().toISOString(),content:b64e(JSON.stringify(db)),...(sha?{sha}:{})})});
       if(p.ok){pill('synced','ok');break}
