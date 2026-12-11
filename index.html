@@ -53,6 +53,12 @@ main{max-width:720px;margin:0 auto;padding:16px}
 .status{text-align:center;margin:12px 0 0;color:var(--muted)}
 .target{text-align:center;margin:8px 0 0;font-weight:600;font-size:15px}
 .target.done{color:var(--green)}
+.lop{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.lop span{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--line);color:var(--muted)}
+.lop span.big{background:var(--red);color:#fff;font-weight:600}
+.lop span.zero{background:#dcfce7;color:#166534;font-weight:600}
+.tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:99px;margin-left:6px;vertical-align:1px}
+.tag.late{background:#fef3c7;color:#92400e}.tag.half{background:#fee2e2;color:#991b1b}
 /*m*/.log-month{text-align:center;font-weight:700;font-size:15px;color:var(--accent);padding:12px 0 6px;border-top:1px solid var(--line);letter-spacing:.3px}
 .log-month:first-child{border-top:0;padding-top:2px}
 .log-month+.log-day{border-top:0}
@@ -217,6 +223,22 @@ function missedDays(){ // days from first punch to yesterday with no punches
   for(;ymd(d)<today;d.setDate(d.getDate()+1)){const k=ymd(d); if(!has.has(k)) out[k]=d.getDay()===0?'off':'absent'}
   return out;
 }
+const LOP_FROM='2026-12-01', LATE_MIN=9*60+10;
+function dayInfo(items,k){ // items sorted, for one day
+  if(new Date(k+'T00:00').getDay()===0) return {late:false,half:false};
+  const first=items.find(x=>x.type==='enter'), d=first&&new Date(first.ts);
+  const late=k>=LOP_FROM&&!!d&&d.getHours()*60+d.getMinutes()>LATE_MIN;
+  const half=k>=LOP_FROM&&k<ymd(new Date())&&(items.length%2===1||items[items.length-1].type==='enter'||items[0].type==='exit');
+  return {late,half,firstId:first?.id};
+}
+function lopStats(byDay,missed){
+  const m={};
+  const get=k=>m[k.slice(0,7)]??={late:0,absent:0,half:0};
+  for(const k in byDay){if(k<LOP_FROM)continue;const i=dayInfo(byDay[k],k);if(i.late)get(k).late++;if(i.half)get(k).half++}
+  for(const k in missed){if(k>=LOP_FROM&&missed[k]==='absent')get(k).absent++}
+  for(const k in m){const s=m[k];s.lop=Math.floor(s.late/3)+s.absent+s.half}
+  return m;
+}
 let dnDay=null;
 function openNote(k){dnDay=k;
   $('dnTitle').textContent=new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});
@@ -303,10 +325,13 @@ function renderAtt(){
   const missed=missedDays();
   const days=[...new Set([...Object.keys(byDay),...Object.keys(missed)])].sort().reverse();
   if(!days.length){log.innerHTML='<div class="empty">Your daily log will show here.</div>';return}
+  const stats=lopStats(byDay,missed);
   let curMonth='';
   days.forEach(k=>{
     const mk=k.slice(0,7);
-    if(mk!==curMonth){curMonth=mk;const h=document.createElement('div');h.className='log-month';h.textContent=new Date(k+'T00:00').toLocaleDateString([], {month:'long',year:'numeric'});log.appendChild(h)}
+    if(mk!==curMonth){curMonth=mk;const h=document.createElement('div');h.className='log-month';h.textContent=new Date(k+'T00:00').toLocaleDateString([], {month:'long',year:'numeric'});log.appendChild(h);
+      const st=stats[mk]; if(st){const c=document.createElement('div');c.className='lop';
+        c.innerHTML=`<span>Late ${st.late}</span><span>Absent ${st.absent}</span><span>Half ${st.half}</span><span class="${st.lop?'big':'zero'}">LOP ${st.lop}</span>`;log.appendChild(c)}}
     const dateLbl=new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});
     const note=dnOf(k);
     if(!byDay[k]){
@@ -317,14 +342,14 @@ function renderAtt(){
       else{div.querySelector('.log-head').onclick=()=>openNote(k)}
       log.appendChild(div); return;
     }
-    const items=byDay[k]; let total=0, open=null;
+    const items=byDay[k]; let total=0, open=null; const info=dayInfo(items,k);
     items.forEach(x=>{if(x.type==='enter')open=x.ts; else if(open){total+=x.ts-open;open=null}});
     if(open&&k===ymd(new Date())) total+=Date.now()-open;
     const div=document.createElement('div'); div.className='log-day';
-    div.innerHTML=`<div class="log-head"><span>${new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><span>${fmtDur(total)}</span></div>`+
+    div.innerHTML=`<div class="log-head"><span>${new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><span>${info.half?'<span class="tag half">HALF · LOP</span> ':''}${fmtDur(total)}</span></div>`+
       '';
     items.forEach(x=>{const r=document.createElement('div');r.className='log-row';
-      r.innerHTML=`<span>${x.type==='enter'?'🟢 Enter':'🔴 Exit'}</span><span>${fmtTime(x.ts)}<span class="pen">✎</span></span>`;
+      r.innerHTML=`<span>${x.type==='enter'?'🟢 Enter':'🔴 Exit'}${info.late&&x.id===info.firstId?'<span class="tag late">LATE</span>':''}</span><span>${fmtTime(x.ts)}<span class="pen">✎</span></span>`;
       r.onclick=()=>openPunch(x); div.appendChild(r)});
     if(note){const r=document.createElement('div');r.className='note-row';r.textContent='📝 '+note.text;r.onclick=()=>openNote(k);div.appendChild(r)}
     log.appendChild(div);
