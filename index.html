@@ -223,7 +223,7 @@ function missedDays(){ // days from first punch to yesterday with no punches
   for(;ymd(d)<today;d.setDate(d.getDate()+1)){const k=ymd(d); if(!has.has(k)) out[k]=d.getDay()===0?'off':'absent'}
   return out;
 }
-const LOP_FROM='2026-12-01', LATE_MIN=9*60+10;
+const LOP_COST=700, LOP_FROM='2026-12-01', LATE_MIN=9*60+10;
 function dayInfo(items,k){ // items sorted, for one day
   if(new Date(k+'T00:00').getDay()===0) return {late:false,half:false};
   const first=items.find(x=>x.type==='enter'), d=first&&new Date(first.ts);
@@ -331,7 +331,7 @@ function renderAtt(){
     const mk=k.slice(0,7);
     if(mk!==curMonth){curMonth=mk;const h=document.createElement('div');h.className='log-month';h.textContent=new Date(k+'T00:00').toLocaleDateString([], {month:'long',year:'numeric'});log.appendChild(h);
       const st=stats[mk]; if(st){const c=document.createElement('div');c.className='lop';
-        c.innerHTML=`<span>Late ${st.late}</span><span>Absent ${st.absent}</span><span>Half ${st.half}</span><span class="${st.lop?'big':'zero'}">LOP ${st.lop}</span>`;log.appendChild(c)}}
+        c.innerHTML=`<span>Late ${st.late}</span><span>Absent ${st.absent}</span><span>Half ${st.half}</span><span class="${st.lop?'big':'zero'}">LOP ${st.lop} · −₹${(st.lop*LOP_COST).toLocaleString('en-IN')}</span>`;log.appendChild(c)}}
     const dateLbl=new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});
     const note=dnOf(k);
     if(!byDay[k]){
