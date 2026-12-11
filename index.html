@@ -308,7 +308,7 @@ $('todayBtn').onclick=()=>{view=new Date();view.setDate(1);sel=ymd(new Date());r
 // ---------- attendance ----------
 function punches(){return live(db.attendance).sort((a,b)=>a.ts-b.ts)}
 function renderAtt(){
-  const p=punches(), last=p[p.length-1], inside=last?.type==='enter';
+  const p=punches(), last=p[p.length-1], inside=last?.type==='enter'&&ymd(new Date(last.ts))===ymd(new Date());
   $('enterBtn').disabled=inside; $('exitBtn').disabled=!inside;
   $('attStatus').textContent=last?`${inside?'Entered':'Exited'} at ${fmtTime(last.ts)} · ${new Date(last.ts).toLocaleDateString()}`:'No entries yet';
   // leave-by indicator (min 7h15m)
