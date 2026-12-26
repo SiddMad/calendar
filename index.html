@@ -174,6 +174,7 @@ input,textarea{font:inherit;padding:10px;border:1px solid var(--line);border-rad
     <h3 id="dnTitle" style="margin:0"></h3>
     <label>Reason / note<textarea id="dnText" rows="3" placeholder="Sick leave, holiday, WFH…"></textarea></label>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:14px"><input type="checkbox" id="dnOff" style="width:20px;height:20px"> Mark as Off (holiday/leave, no LOP)</label>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:14px"><input type="checkbox" id="dnNoLate" style="width:20px;height:20px"> Don't count as late</label>
     <div class="actions">
       <button type="button" id="dnCancel">Cancel</button>
       <button type="submit" class="primary">Save</button>
@@ -228,7 +229,7 @@ const LOP_COST=700, LOP_FROM='2026-12-01', LATE_MIN=9*60+10;
 function dayInfo(items,k){ // items sorted, for one day
   if(new Date(k+'T00:00').getDay()===0) return {late:false,half:false};
   const first=items.find(x=>x.type==='enter'), d=first&&new Date(first.ts);
-  const late=k>=LOP_FROM&&!!d&&d.getHours()*60+d.getMinutes()>LATE_MIN;
+  const late=k>=LOP_FROM&&!dnOf(k)?.noLate&&!!d&&d.getHours()*60+d.getMinutes()>LATE_MIN;
   const half=k>=LOP_FROM&&k<ymd(new Date())&&(items.length%2===1||items[items.length-1].type==='enter'||items[0].type==='exit');
   return {late,half,firstId:first?.id};
 }
@@ -243,7 +244,7 @@ function lopStats(byDay,missed){
 let dnDay=null;
 function openNote(k){dnDay=k;
   $('dnTitle').textContent=new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});
-  $('dnText').value=dnOf(k)?.text||''; $('dnOff').checked=!!dnOf(k)?.off; $('dnDlg').showModal(); $('dnText').focus();}
+  $('dnText').value=dnOf(k)?.text||''; $('dnOff').checked=!!dnOf(k)?.off; $('dnNoLate').checked=!!dnOf(k)?.noLate; $('dnDlg').showModal(); $('dnText').focus();}
 
 // ---------- calendar ----------
 const $=id=>document.getElementById(id);
@@ -352,7 +353,8 @@ function renderAtt(){
     items.forEach(x=>{const r=document.createElement('div');r.className='log-row';
       r.innerHTML=`<span>${x.type==='enter'?'🟢 Enter':'🔴 Exit'}${info.late&&x.id===info.firstId?'<span class="tag late">LATE</span>':''}</span><span>${fmtTime(x.ts)}<span class="pen">✎</span></span>`;
       r.onclick=()=>openPunch(x); div.appendChild(r)});
-    if(note){const r=document.createElement('div');r.className='note-row';r.textContent='📝 '+note.text;r.onclick=()=>openNote(k);div.appendChild(r)}
+    if(note?.text){const r=document.createElement('div');r.className='note-row';r.textContent='📝 '+note.text;r.onclick=()=>openNote(k);div.appendChild(r)}
+    div.querySelector('.log-head').onclick=()=>openNote(k); div.querySelector('.log-head').style.cursor='pointer';
     log.appendChild(div);
   });
 }
@@ -372,8 +374,8 @@ $('pForm').onsubmit=()=>{
 $('pDel').onclick=()=>{if(pEdit&&confirm('Delete this entry?')){pEdit.deleted=true;pEdit.updatedAt=Date.now();persist();$('pDlg').close();renderAtt();renderCal()}};
 $('pCancel').onclick=()=>$('pDlg').close();
 $('addPunch').onclick=()=>openPunch();
-$('dnForm').onsubmit=()=>{const text=$('dnText').value.trim(), off=$('dnOff').checked; let n=db.daynotes.find(x=>x.id==='dn-'+dnDay);
-  if(n) Object.assign(n,{text,off,deleted:!text&&!off,updatedAt:Date.now()}); else if(text||off) db.daynotes.push({id:'dn-'+dnDay,date:dnDay,text,off,updatedAt:Date.now()});
+$('dnForm').onsubmit=()=>{const text=$('dnText').value.trim(), off=$('dnOff').checked, noLate=$('dnNoLate').checked; let n=db.daynotes.find(x=>x.id==='dn-'+dnDay);
+  if(n) Object.assign(n,{text,off,noLate,deleted:!text&&!off&&!noLate,updatedAt:Date.now()}); else if(text||off||noLate) db.daynotes.push({id:'dn-'+dnDay,date:dnDay,text,off,noLate,updatedAt:Date.now()});
   persist(); renderAtt(); renderCal();};
 $('dnCancel').onclick=()=>$('dnDlg').close();
 $('enterBtn').onclick=()=>punch('enter');
